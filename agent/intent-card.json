@@ -1,0 +1,119 @@
+{
+  "schema": "autobuilder.intent_card.v1",
+  "prd_source": "/home/jsy/wintermute/autobuilder/PRD-tether-tools.md",
+  "intent_slug": "tether-tools",
+  "root_motivation": "The wintermute laptop toolkit (recall, ctrace, procstat, wchg, pevent) is kernel-coupled and cannot simply be re-installed on the work node; tether-tools provides deny-by-default remote invocation so the work node gets tool results computed where the tools and their dependencies actually live.",
+  "user_persona": "Joe Yen running wm-tether-tools as a responder daemon on the laptop and as a requester CLI on the work node, both connected via the agorabus/NATS fleet bus.",
+  "unfakeable_metric": {
+    "name": "acceptance_tests_passing_count",
+    "lower_is_better": false,
+    "harness_command": "scripts/run-metrics.sh",
+    "target": 7
+  },
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "level": "MUST",
+      "description": "wm-tether-tools config-example prints a valid allow.toml (parses via the crate's loader) listing read-only tools with permitted-flag specs and absolute paths; no secrets present.",
+      "test": "tests/acceptance_ac1.rs"
+    },
+    {
+      "id": "AC2",
+      "level": "MUST",
+      "description": "A wm.fleet.tools.manifest request replies with exactly the allowlisted tools and their permitted-flag specs — a tool absent from allow.toml does not appear (deny-by-default, embedded NATS / captured sink).",
+      "test": "tests/acceptance_ac2.rs"
+    },
+    {
+      "id": "AC3",
+      "level": "MUST",
+      "description": "An invoke for an allowlisted tool with permitted args runs it via an argv array (no shell) and replies with the captured stdout, exit code, and a duration_ms; stdout is size-capped with truncated set when clamped.",
+      "test": "tests/acceptance_ac3.rs"
+    },
+    {
+      "id": "AC4",
+      "level": "MUST",
+      "description": "An invoke for a tool NOT in the allowlist is rejected with an error reply and no process is spawned (assert via a spawn-counter / fake runner).",
+      "test": "tests/acceptance_ac4.rs"
+    },
+    {
+      "id": "AC5",
+      "level": "MUST",
+      "description": "Arg sanitization: an invoke whose args contain a shell metacharacter (;, |, backtick, $(, >), a disallowed flag, or a path-escape is rejected before any spawn (table-driven test over a metacharacter corpus).",
+      "test": "tests/acceptance_ac5.rs"
+    },
+    {
+      "id": "AC6",
+      "level": "MUST",
+      "description": "Requester timeout: with no responder, wm-tether-tools run exits non-zero within the bounded timeout and does not hang.",
+      "test": "tests/acceptance_ac6.rs"
+    },
+    {
+      "id": "AC7",
+      "level": "SHOULD",
+      "description": "End-to-end: requester run <tool> -> wm.fleet.tools.invoke -> responder executes a fixture tool (e.g. a stub that echoes argv) -> result returns and the requester prints stdout + propagates the exit code, exactly one reply per req_id.",
+      "test": "tests/mocks/ac7.rs"
+    },
+    {
+      "id": "AC8",
+      "level": "MUST",
+      "description": "cargo test green; no unsafe; no sh -c in the source (grep-asserted); sigpipe::reset() first in main().",
+      "test": "tests/acceptance_ac8.rs"
+    }
+  ],
+  "scope": [
+    "Responder binary that reads allow.toml and serves tool manifest/invoke over NATS subjects wm.fleet.tools.*",
+    "Requester CLI subcommands: list, run, status, config-example",
+    "Deny-by-default allowlist enforcement with arg sanitization (no shell metacharacters, no path escapes)",
+    "Timeout-bounded subprocess execution via argv array (no shell), stdout size-capped",
+    "Async NATS client with embedded test server for acceptance tests"
+  ],
+  "non_goals": [
+    "Installing or copying the actual tool binaries to the work node",
+    "Providing a general remote shell or arbitrary command execution",
+    "Supporting tools that require interactive stdin or TTY",
+    "Multi-hop or chained tool invocations",
+    "Any GUI or web interface",
+    "Key/credential management beyond the allow.toml config"
+  ],
+  "hard_constraints": {
+    "rust_edition": "2021",
+    "target_kind": "cli",
+    "deny_unsafe": true,
+    "max_deps": null,
+    "msrv": "1.85",
+    "additional": {
+      "no_sh_c": "The subprocess path must never construct a shell command line. grep-asserted: no sh -c in source.",
+      "sigpipe_reset": "sigpipe::reset() must be first in main()",
+      "no_unsafe": "no unsafe blocks; deny(unsafe_code)"
+    }
+  },
+  "five_whys_trace": [
+    {
+      "why": 1,
+      "q": "Why does the work node need the laptop's tools?",
+      "a": "Tools like ctrace (eBPF), bpolicy (eBPF-LSM), and recall (local memory DB) are kernel-coupled to this laptop and can't be installed on the work node without porting the kernel-tier toolchain."
+    },
+    {
+      "why": 2,
+      "q": "Why not port the toolchain to the work node?",
+      "a": "Constellation explicitly deferred kernel-tier porting; the fleet PRDs treat the laptop as the privileged node with local data and kernel capabilities."
+    },
+    {
+      "why": 3,
+      "q": "Why not just SSH and run the tools directly?",
+      "a": "SSH requires a live connection and doesn't integrate with the fleet bus (agorabus/NATS), which is the standard inter-node channel; bus-native RPC is the right primitive for the constellation architecture."
+    },
+    {
+      "why": 4,
+      "q": "Why does this need to be deny-by-default with arg sanitization?",
+      "a": "Remote invocation that executes arbitrary commands on request is the highest-risk fleet component; the user explicitly named this as requiring deny-by-default and arg-sanitization as the load-bearing safety surface."
+    }
+  ],
+  "ambiguities_resolved": [
+    {
+      "question": "Does AC7 (end-to-end) require a live embedded NATS server or a mock?",
+      "resolution": "PRD marks AC7 as deferred (deferred_acs: [7]); it ships as a mock test in tests/mocks/ac7.rs using an in-process channel pair that exercises the same public API surface."
+    }
+  ],
+  "created_at": "2026-06-17T00:00:00Z"
+}
