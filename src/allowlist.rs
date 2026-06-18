@@ -38,20 +38,29 @@ pub enum AllowlistError {
     /// The config file could not be read.
     #[error("cannot read allowlist at {path}: {source}")]
     Io {
+        /// Path to the config file that could not be read.
         path: PathBuf,
+        /// Underlying I/O error.
         #[source]
         source: std::io::Error,
     },
     /// The config file is not valid TOML.
     #[error("cannot parse allowlist at {path}: {source}")]
     Parse {
+        /// Path to the config file that failed to parse.
         path: PathBuf,
+        /// Underlying TOML parse error.
         #[source]
         source: toml::de::Error,
     },
     /// An entry has a non-absolute path.
     #[error("tool '{name}' has a non-absolute path: {path:?}")]
-    NonAbsolutePath { name: String, path: PathBuf },
+    NonAbsolutePath {
+        /// The tool name with the bad path.
+        name: String,
+        /// The non-absolute path that was rejected.
+        path: PathBuf,
+    },
 }
 
 impl Allowlist {

@@ -16,14 +16,19 @@ pub enum InvokeError {
     /// The tool binary could not be started.
     #[error("failed to spawn {path:?}: {source}")]
     Spawn {
+        /// Path to the binary that failed to spawn.
         path: std::path::PathBuf,
+        /// Underlying I/O error from the OS.
         #[source]
         source: std::io::Error,
     },
 
     /// The tool process timed out.
     #[error("tool timed out after {timeout_ms}ms")]
-    Timeout { timeout_ms: u64 },
+    Timeout {
+        /// The configured timeout that was exceeded, in milliseconds.
+        timeout_ms: u64,
+    },
 
     /// The tool was killed by a signal (Unix).
     #[error("tool killed by signal")]

@@ -23,19 +23,35 @@ const PATH_ESCAPES: &[&str] = &["../", "..\\", "/..", "\\..", "~"];
 pub enum SanitizeError {
     /// The argument contains a shell metacharacter.
     #[error("argument contains shell metacharacter {metachar:?}: {arg:?}")]
-    ShellMetachar { arg: String, metachar: String },
+    ShellMetachar {
+        /// The argument that triggered this error.
+        arg: String,
+        /// The specific metacharacter that was found.
+        metachar: String,
+    },
 
     /// The argument contains a path-escape sequence.
     #[error("argument contains path escape {escape:?}: {arg:?}")]
-    PathEscape { arg: String, escape: String },
+    PathEscape {
+        /// The argument that triggered this error.
+        arg: String,
+        /// The specific escape sequence that was found.
+        escape: String,
+    },
 
     /// The flag is not in the permitted set.
     #[error("flag {flag:?} is not in the permitted set")]
-    FlagNotPermitted { flag: String },
+    FlagNotPermitted {
+        /// The flag that was rejected.
+        flag: String,
+    },
 
     /// A positional argument is not in the permitted set.
     #[error("positional arg {arg:?} is not in the permitted set")]
-    PositionalNotPermitted { arg: String },
+    PositionalNotPermitted {
+        /// The positional argument that was rejected.
+        arg: String,
+    },
 }
 
 /// Validate a single argument against the allowlist entry's permitted spec.
