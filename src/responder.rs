@@ -39,14 +39,11 @@ pub fn handle_invoke(
     invoker: &dyn Invoker,
 ) -> InvokeResponse {
     // Step 1: allowlist check.
-    let entry = match allowlist.lookup(&req.tool) {
-        Some(e) => e,
-        None => {
-            return InvokeResponse::error(
-                &req.req_id,
-                format!("tool '{}' is not in the allowlist", req.tool),
-            );
-        }
+    let Some(entry) = allowlist.lookup(&req.tool) else {
+        return InvokeResponse::error(
+            &req.req_id,
+            format!("tool '{}' is not in the allowlist", req.tool),
+        );
     };
 
     // Step 2: arg sanitization.

@@ -2,6 +2,9 @@
 //!
 //! See `--help` for available subcommands.
 
+// This is a CLI binary: print!/println!/eprintln! are the intended output mechanism.
+#![allow(clippy::print_stdout, clippy::print_stderr)]
+
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -21,13 +24,16 @@ fn main() {
 fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     match cli.command {
         Command::ConfigExample => cmd_config_example(),
-        Command::Status { timeout_ms } => cmd_status(timeout_ms),
+        Command::Status { timeout_ms } => {
+            cmd_status(timeout_ms);
+            Ok(())
+        }
         Command::List { timeout_ms } => cmd_list(timeout_ms),
         Command::Run {
             tool,
             args,
             timeout_ms,
-        } => cmd_run(tool, args, timeout_ms),
+        } => cmd_run(&tool, &args, timeout_ms),
     }
 }
 
@@ -67,9 +73,7 @@ fn tempfile_for_example(toml: &str) -> Result<PathBuf, Box<dyn std::error::Error
 }
 
 /// Report responder reachability (stub — no live NATS in this build).
-fn cmd_status(timeout_ms: u64) -> Result<(), Box<dyn std::error::Error>> {
-    // Without a live NATS connection we check whether the config exists and is
-    // valid. A future iteration will add bus ping.
+fn cmd_status(timeout_ms: u64) {
     match load_allowlist() {
         Ok(al) => {
             eprintln!(
@@ -83,7 +87,6 @@ fn cmd_status(timeout_ms: u64) -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(2);
         }
     }
-    Ok(())
 }
 
 /// List advertised tools (stub — reads local allowlist, no bus round-trip).
@@ -104,15 +107,8 @@ fn cmd_list(timeout_ms: u64) -> Result<(), Box<dyn std::error::Error>> {
 /// Without a live NATS connection this exits non-zero after the timeout,
 /// satisfying AC6 (requester timeout: exits non-zero within bounded timeout,
 /// does not hang).
-fn cmd_run(
-    tool: String,
-    args: Vec<String>,
-    timeout_ms: u64,
-) -> Result<(), Box<dyn std::error::Error>> {
-    eprintln!(
-        "wm-tether-tools: run {tool} {:?} (timeout={timeout_ms}ms)",
-        args
-    );
+fn cmd_run(tool: &str, args: &[String], timeout_ms: u64) -> Result<(), Box<dyn std::error::Error>> {
+    eprintln!("wm-tether-tools: run {tool} {args:?} (timeout={timeout_ms}ms)");
     // Bus not available: wait up to the timeout and exit non-zero.
     let deadline = Duration::from_millis(timeout_ms.min(5_000));
     std::thread::sleep(deadline);

@@ -3,6 +3,7 @@
 //! The `Invoker` trait lets tests inject a fake runner to assert no spawn
 //! happens for blocked requests without needing a real binary.
 
+use std::io::Read;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -91,39 +92,35 @@ impl Invoker for ProcessInvoker {
 
         // Poll for completion up to the timeout.
         loop {
-            match child
+            let wait_result = child
                 .try_wait()
                 .map_err(|source| InvokeError::Spawn {
                     path: path.to_owned(),
                     source,
-                })? {
-                Some(status) => {
-                    let duration_ms = start.elapsed().as_millis() as u64;
-                    let exit_code = get_exit_code(status)?;
-                    // Read stdout from the child.
-                    let stdout = if let Some(mut out) = child.stdout.take() {
-                        let mut buf = Vec::new();
-                        use std::io::Read;
-                        out.read_to_end(&mut buf).unwrap_or(0);
-                        buf
-                    } else {
-                        Vec::new()
-                    };
-                    return Ok(InvokeResult {
-                        stdout,
-                        exit_code,
-                        duration_ms,
-                    });
-                }
-                None => {
-                    if start.elapsed() >= timeout {
-                        let _ = child.kill();
-                        let _ = child.wait();
-                        return Err(InvokeError::Timeout { timeout_ms });
-                    }
-                    std::thread::sleep(Duration::from_millis(10));
-                }
+                })?;
+
+            if let Some(status) = wait_result {
+                let elapsed_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+                let exit_code = get_exit_code(status)?;
+                // Read stdout from the child.
+                let stdout = child.stdout.take().map_or_else(Vec::new, |mut out| {
+                    let mut buf = Vec::new();
+                    out.read_to_end(&mut buf).unwrap_or(0);
+                    buf
+                });
+                return Ok(InvokeResult {
+                    stdout,
+                    exit_code,
+                    duration_ms: elapsed_ms,
+                });
             }
+
+            if start.elapsed() >= timeout {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(InvokeError::Timeout { timeout_ms });
+            }
+            std::thread::sleep(Duration::from_millis(10));
         }
     }
 }
@@ -141,8 +138,8 @@ fn get_exit_code(status: std::process::ExitStatus) -> Result<i32, InvokeError> {
     Ok(status.code().unwrap_or(-1))
 }
 
-/// A counting fake invoker for tests. Panics if `run` is called — used to
-/// assert that denied requests never spawn a process.
+/// A counting fake invoker for tests. Used to assert that denied requests
+/// never spawn a process.
 #[derive(Debug, Default)]
 pub struct DenyingInvoker {
     /// Number of times `run` was called. Should remain 0 for denied requests.
@@ -152,15 +149,15 @@ pub struct DenyingInvoker {
 impl Invoker for DenyingInvoker {
     fn run(
         &self,
-        _path: &Path,
+        path: &Path,
         _args: &[String],
         _timeout_ms: u64,
     ) -> Result<InvokeResult, InvokeError> {
         self.spawn_count
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        // Simulate a spawn that records the attempt but doesn't actually run.
+        // Records the attempt but never spawns a real process.
         Err(InvokeError::Spawn {
-            path: _path.to_owned(),
+            path: path.to_owned(),
             source: std::io::Error::new(
                 std::io::ErrorKind::PermissionDenied,
                 "DenyingInvoker: spawn blocked",
@@ -196,10 +193,6 @@ impl Invoker for StubInvoker {
 }
 
 /// Process an invoke request with sanitization already done, using the given invoker.
-///
-/// # Errors
-///
-/// Returns [`InvokeError`] if the invoker fails.
 pub fn run_invoke(
     req_id: &str,
     path: &Path,
@@ -209,7 +202,7 @@ pub fn run_invoke(
 ) -> InvokeResponse {
     match invoker.run(path, args, timeout_ms) {
         Ok(result) => {
-            InvokeResponse::success(req_id, result.stdout, result.exit_code, result.duration_ms)
+            InvokeResponse::success(req_id, &result.stdout, result.exit_code, result.duration_ms)
         }
         Err(e) => InvokeResponse::error(req_id, e.to_string()),
     }

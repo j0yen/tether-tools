@@ -58,7 +58,7 @@ pub struct InvokeRequest {
     pub timeout_ms: u64,
 }
 
-fn default_timeout_ms() -> u64 {
+const fn default_timeout_ms() -> u64 {
     10_000
 }
 
@@ -112,16 +112,12 @@ impl InvokeResponse {
     #[must_use]
     pub fn success(
         req_id: impl Into<String>,
-        stdout_raw: Vec<u8>,
+        stdout_raw: &[u8],
         exit_code: i32,
         duration_ms: u64,
     ) -> Self {
         let truncated = stdout_raw.len() > Self::STDOUT_CAP_BYTES;
-        let capped = if truncated {
-            &stdout_raw[..Self::STDOUT_CAP_BYTES]
-        } else {
-            &stdout_raw
-        };
+        let capped = stdout_raw.get(..Self::STDOUT_CAP_BYTES).unwrap_or(stdout_raw);
         // Lossy-convert: the remote tool may produce non-UTF-8; we preserve
         // printable content and replace bad bytes.
         let stdout = String::from_utf8_lossy(capped).into_owned();
@@ -145,7 +141,7 @@ mod tests {
     #[test]
     fn success_response_caps_stdout() {
         let big: Vec<u8> = vec![b'x'; InvokeResponse::STDOUT_CAP_BYTES + 100];
-        let resp = InvokeResponse::success("r1", big, 0, 10);
+        let resp = InvokeResponse::success("r1", &big, 0, 10);
         assert!(resp.truncated, "must be truncated");
         let out = resp.stdout.expect("stdout present");
         assert_eq!(out.len(), InvokeResponse::STDOUT_CAP_BYTES);
@@ -153,7 +149,7 @@ mod tests {
 
     #[test]
     fn success_response_no_cap_when_small() {
-        let small = b"hello".to_vec();
+        let small = b"hello";
         let resp = InvokeResponse::success("r2", small, 0, 5);
         assert!(!resp.truncated);
         assert_eq!(resp.stdout.as_deref(), Some("hello"));
