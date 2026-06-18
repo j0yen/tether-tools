@@ -1,0 +1,1 @@
+/root/build/tether-tools/target/debug/libtether_tools.rlib: /root/build/tether-tools/src/allowlist.rs /root/build/tether-tools/src/invoke.rs /root/build/tether-tools/src/lib.rs /root/build/tether-tools/src/messages.rs /root/build/tether-tools/src/responder.rs /root/build/tether-tools/src/sanitize.rs
